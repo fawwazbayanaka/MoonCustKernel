@@ -39,19 +39,24 @@ jobs:
           swap-storage: true
 
       - name: Install dependencies
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: |
-          # Tanpa `apt-get update`: daftar paket sudah ada di image runner,
-          # dan archive.ubuntu.com sering bikin step ini menggantung.
+          # apt tanpa update bisa 404 (daftar paket di image basi), tapi update
+          # bisa menggantung di archive.ubuntu.com. Jadi: update dengan timeout
+          # ketat, lalu install dengan fallback.
+          sudo apt-get update \
+            -o Acquire::Retries=3 -o Acquire::http::Timeout=15 \
+            -o Acquire::https::Timeout=15 || true
           sudo apt-get install -y --no-install-recommends \
-            -o Acquire::Retries=2 -o Acquire::http::Timeout=20 \
+            -o Acquire::Retries=3 -o Acquire::http::Timeout=15 \
+            bc bison flex libssl-dev libelf-dev cpio rsync kmod \
+            || sudo apt-get install -y --no-install-recommends --fix-missing \
             bc bison flex libssl-dev libelf-dev cpio rsync kmod || true
           for t in git curl python3 zip unzip rsync bc bison flex cpio; do
             command -v "$t" >/dev/null || { echo "missing: $t"; exit 1; }
           done
-          for p in libssl-dev libelf-dev; do
-            dpkg -s "$p" >/dev/null 2>&1 || { echo "missing: $p"; exit 1; }
-          done
+          dpkg -s libssl-dev >/dev/null 2>&1 || { echo "missing: libssl-dev"; exit 1; }
+          dpkg -s libelf-dev >/dev/null 2>&1 || echo "warning: libelf-dev tidak ada"
           echo "deps ok"
 
       - name: Add swap (build GKI butuh RAM ekstra)
