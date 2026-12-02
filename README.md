@@ -33,6 +33,16 @@ Trigger: tab **Actions → Build kernel (moon / GKI 6.6) → Run workflow**
 - Menu build pertama hanya kernel GKI murni (belum ada patch KSU / governor).
   SukiSU tetap jalan sebagai LKM, jadi tidak wajib build ulang.
 
+## Hasil build pertama (run #5, sukses)
+- Kernel: `Linux 6.6.144-android15-8-maybe-dirty-4k`, KMI `6.6-android15-8` (sama dengan stock 6.6.118)
+- `Image` 37.001.728 B / `Image.gz` 14.737.073 B
+- `boot.img` 67.108.864 B, header identik stock kecuali `kernel_size`, kernel gzip di offset 4096
+- SHA256 `boot.img`: `398fea6b51e7dce86612576279eaab1ff6971eed82b62f55722a9aadd3a7d44f`
+- Cek lokal: `python scripts/check_boot.py out/moon-kernel-5/boot.img stock/boot_header.bin`
+
+Catatan: suffix `maybe-dirty` muncul karena pohon source hasil `repo sync` tidak bersih
+saat build; tidak mempengaruhi fungsi.
+
 ## Flash & rollback
 ```powershell
 adb reboot bootloader
