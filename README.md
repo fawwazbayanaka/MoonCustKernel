@@ -43,6 +43,21 @@ Trigger: tab **Actions → Build kernel (moon / GKI 6.6) → Run workflow**
 Catatan: suffix `maybe-dirty` muncul karena pohon source hasil `repo sync` tidak bersih
 saat build; tidak mempengaruhi fungsi.
 
+## Hasil build kedua (run #8, sukses) — fix WiFi
+- Kernel: `6.6.144-android15-8-maybe-dirty-4k`
+- `Image` 37.067.264 B / `Image.gz` 14.753.860 B / `boot.img` 67.108.864 B
+- SHA256 `boot.img`: `c925694d7145370e68ed3fb802f03b486d2237a5a0a5255d337dbfa6077503ac`
+- Cek lokal: `python scripts/check_boot.py out/moon-kernel-8/moon-kernel-8/boot.img stock/boot_header.bin` → OK
+
+Perubahan dari run #5:
+- `CONFIG_RFKILL=y` (builtin). Di run #5 `rfkill=m`, dan modul `rfkill.ko` dari
+  `/system_dlkm` gagal dimuat (`EPERM`), sehingga `cfg80211.ko` gagal resolve
+  `rfkill_*` → `mac80211`/`wlan_drv_gen4m` tidak load → WiFi mati.
+- `net/rfkill/rfkill.ko` dihapus dari `common/modules.bzl`; kalau tidak, Kleaf
+  gagal di `modules_install` karena file `.ko` itu tidak lagi diproduksi.
+- Build target `//common:kernel_aarch64` langsung (bukan `_dist`) supaya tidak
+  terikat daftar modul paket GKI.
+
 ## Flash & rollback
 ```powershell
 adb reboot bootloader
