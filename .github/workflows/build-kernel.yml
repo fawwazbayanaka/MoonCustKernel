@@ -115,8 +115,14 @@ jobs:
           FLAGS="--lto=$LTO --jobs=$JOBS"
           if [ -n "$CONFIG" ]; then FLAGS="$FLAGS --config=$CONFIG"; fi
           echo "bazel flags: $FLAGS"
-          tools/bazel run //common:kernel_aarch64_dist $FLAGS \
-            -- --destdir="$GITHUB_WORKSPACE/dist"
+          tools/bazel build //common:kernel_aarch64 $FLAGS
+          IMG="$(find -L bazel-bin/common -maxdepth 4 -name Image -type f | head -1)"
+          echo "Image: $IMG"
+          test -n "$IMG"
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          cp "$IMG" "$GITHUB_WORKSPACE/dist/Image"
+          gzip -9 -n -c "$GITHUB_WORKSPACE/dist/Image" > "$GITHUB_WORKSPACE/dist/Image.gz"
+          ls -l "$GITHUB_WORKSPACE/dist"
           free -h
           df -h / | tail -1
 
@@ -146,7 +152,7 @@ jobs:
               print("config: IKCONFIG tidak tersedia")
           EOF
           cd "$GITHUB_WORKSPACE/dist"
-          sha256sum Image Image.gz boot.img > SHA256SUMS.txt || true
+          sha256sum Image Image.gz boot.img > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Upload artifacts
