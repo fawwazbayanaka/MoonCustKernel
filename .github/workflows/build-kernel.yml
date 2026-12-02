@@ -74,6 +74,12 @@ jobs:
           echo "$HOME/bin" >> "$GITHUB_PATH"
           df -h / | tail -1
 
+      - name: Cache bazel output
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/bazel
+          key: bazel-linux-android15-6.6-lto-none-v1
+
       - name: Sync kernel source (common-android15-6.6)
         run: |
           mkdir -p "$GITHUB_WORKSPACE/kernel"
@@ -118,6 +124,7 @@ jobs:
           cat SHA256SUMS.txt
 
       - name: Upload artifacts
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: moon-kernel-${{ github.run_number }}

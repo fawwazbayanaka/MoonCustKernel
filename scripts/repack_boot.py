@@ -36,8 +36,8 @@ def main() -> int:
         print("warning: stock header has a ramdisk; keeping bytes anyway")
 
     image = image_path.read_bytes()
-    if len(image) < 1024 or image[0x38:0x3A] != b"ARMd":
-        raise SystemExit(f"not an arm64 Image: {image_path}")
+    if image[0x38:0x3C] != b"ARMd":
+        raise SystemExit(f"not an arm64 Image (magic @0x38): {image_path}")
 
     buf = io.BytesIO()
     with gzip.GzipFile(fileobj=buf, mode="wb", compresslevel=9, mtime=0, filename="") as gz:
