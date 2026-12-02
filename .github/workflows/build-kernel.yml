@@ -94,6 +94,17 @@ jobs:
           repo sync -c -j"$(nproc)" --no-tags --no-clone-bundle
           df -h / | tail -1
 
+      - name: Patch kernel config (rfkill builtin)
+        run: |
+          cd "$GITHUB_WORKSPACE/kernel"
+          # Vendor cfg80211.ko butuh simbol rfkill_*; modul rfkill dari
+          # system_dlkm ditolak kernel kita, jadi jadikan builtin.
+          grep -rn "CONFIG_RFKILL" common/arch/arm64/configs/ || true
+          sed -i 's/^CONFIG_RFKILL=m$/CONFIG_RFKILL=y/' common/arch/arm64/configs/gki_defconfig
+          grep -rl "CONFIG_RFKILL=m" common/ | xargs -r sed -i 's/^CONFIG_RFKILL=m$/CONFIG_RFKILL=y/'
+          echo "--- setelah patch ---"
+          grep -rn "CONFIG_RFKILL" common/arch/arm64/configs/ || true
+
       - name: Build kernel
         env:
           CONFIG: ${{ inputs.config }}
@@ -123,6 +134,16 @@ jobs:
           data = pathlib.Path("dist/Image").read_bytes()
           m = re.search(rb"Linux version [ -~]{10,200}", data)
           print(m.group(0).decode() if m else "version string not found")
+          i = data.find(b"IKCFG_ST")
+          if i >= 0:
+              import gzip
+              j = data.find(b"IKCFG_ED", i)
+              cfg = gzip.decompress(data[i + 8:j]).decode(errors="replace")
+              for line in cfg.splitlines():
+                  if "RFKILL" in line and line.startswith("CONFIG_"):
+                      print("config:", line)
+          else:
+              print("config: IKCONFIG tidak tersedia")
           EOF
           cd "$GITHUB_WORKSPACE/dist"
           sha256sum Image Image.gz boot.img > SHA256SUMS.txt || true
