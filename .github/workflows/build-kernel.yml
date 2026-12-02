@@ -39,11 +39,20 @@ jobs:
           swap-storage: true
 
       - name: Install dependencies
+        timeout-minutes: 10
         run: |
-          sudo apt-get update
+          # Tanpa `apt-get update`: daftar paket sudah ada di image runner,
+          # dan archive.ubuntu.com sering bikin step ini menggantung.
           sudo apt-get install -y --no-install-recommends \
-            git curl ca-certificates python3 zip unzip rsync bc bison flex \
-            libssl-dev libelf-dev cpio kmod
+            -o Acquire::Retries=2 -o Acquire::http::Timeout=20 \
+            bc bison flex libssl-dev libelf-dev cpio rsync kmod || true
+          for t in git curl python3 zip unzip rsync bc bison flex cpio; do
+            command -v "$t" >/dev/null || { echo "missing: $t"; exit 1; }
+          done
+          for p in libssl-dev libelf-dev; do
+            dpkg -s "$p" >/dev/null 2>&1 || { echo "missing: $p"; exit 1; }
+          done
+          echo "deps ok"
 
       - name: Add swap (build GKI butuh RAM ekstra)
         run: |
