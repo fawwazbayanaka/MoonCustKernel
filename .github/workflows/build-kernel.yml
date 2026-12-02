@@ -10,7 +10,11 @@ on:
       lto:
         description: "LTO mode (thin / none / full)"
         required: false
-        default: "thin"
+        default: "none"
+      jobs:
+        description: "Jumlah job bazel (batasi biar tidak OOM)"
+        required: false
+        default: "3"
 
 permissions:
   contents: read
@@ -41,6 +45,16 @@ jobs:
             git curl ca-certificates python3 zip unzip rsync bc bison flex \
             libssl-dev libelf-dev cpio kmod
 
+      - name: Add swap (build GKI butuh RAM ekstra)
+        run: |
+          sudo fallocate -l 8G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          sudo sysctl -w vm.swappiness=10
+          free -h
+          df -h / | tail -1
+
       - name: Setup repo tool
         run: |
           mkdir -p "$HOME/bin"
@@ -64,12 +78,16 @@ jobs:
         env:
           CONFIG: ${{ inputs.config }}
           LTO: ${{ inputs.lto }}
+          JOBS: ${{ inputs.jobs }}
         run: |
           cd "$GITHUB_WORKSPACE/kernel"
-          FLAGS="--lto=$LTO"
+          FLAGS="--lto=$LTO --jobs=$JOBS"
           if [ -n "$CONFIG" ]; then FLAGS="$FLAGS --config=$CONFIG"; fi
+          echo "bazel flags: $FLAGS"
           tools/bazel run //common:kernel_aarch64_dist $FLAGS \
             -- --destdir="$GITHUB_WORKSPACE/dist"
+          free -h
+          df -h / | tail -1
 
       - name: Repack boot.img
         run: |
