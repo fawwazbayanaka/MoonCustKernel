@@ -1,0 +1,105 @@
+name: Build kernel (moon / GKI 6.6)
+
+on:
+  workflow_dispatch:
+    inputs:
+      config:
+        description: "Bazel config tambahan (mis. fast), kosongkan untuk default"
+        required: false
+        default: ""
+      lto:
+        description: "LTO mode (thin / none / full)"
+        required: false
+        default: "thin"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          swap-storage: true
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            git curl ca-certificates python3 zip unzip rsync bc bison flex \
+            libssl-dev libelf-dev cpio kmod
+
+      - name: Setup repo tool
+        run: |
+          mkdir -p "$HOME/bin"
+          curl -sSL https://storage.googleapis.com/git-repo-downloads/repo > "$HOME/bin/repo"
+          chmod +x "$HOME/bin/repo"
+          git config --global user.name "github-actions"
+          git config --global user.email "github-actions@users.noreply.github.com"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          df -h / | tail -1
+
+      - name: Sync kernel source (common-android15-6.6)
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/kernel"
+          cd "$GITHUB_WORKSPACE/kernel"
+          repo init -u https://android.googlesource.com/kernel/manifest \
+            -b common-android15-6.6 --depth=1
+          repo sync -c -j"$(nproc)" --no-tags --no-clone-bundle
+          df -h / | tail -1
+
+      - name: Build kernel
+        env:
+          CONFIG: ${{ inputs.config }}
+          LTO: ${{ inputs.lto }}
+        run: |
+          cd "$GITHUB_WORKSPACE/kernel"
+          FLAGS="--lto=$LTO"
+          if [ -n "$CONFIG" ]; then FLAGS="$FLAGS --config=$CONFIG"; fi
+          tools/bazel run //common:kernel_aarch64_dist $FLAGS \
+            -- --destdir="$GITHUB_WORKSPACE/dist"
+
+      - name: Repack boot.img
+        run: |
+          ls -l "$GITHUB_WORKSPACE/dist"
+          python3 scripts/repack_boot.py \
+            stock/boot_header.bin "$GITHUB_WORKSPACE/dist/Image" \
+            "$GITHUB_WORKSPACE/dist/boot.img"
+
+      - name: Kernel version + checksums
+        run: |
+          python3 - <<'EOF'
+          import re, pathlib
+          data = pathlib.Path("dist/Image").read_bytes()
+          m = re.search(rb"Linux version [ -~]{10,200}", data)
+          print(m.group(0).decode() if m else "version string not found")
+          EOF
+          cd "$GITHUB_WORKSPACE/dist"
+          sha256sum Image Image.gz boot.img > SHA256SUMS.txt || true
+          cat SHA256SUMS.txt
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: moon-kernel-${{ github.run_number }}
+          path: |
+            dist/Image
+            dist/Image.gz
+            dist/Image.lz4
+            dist/boot.img
+            dist/System.map
+            dist/SHA256SUMS.txt
+          if-no-files-found: warn
+          retention-days: 14
