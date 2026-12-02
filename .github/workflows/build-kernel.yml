@@ -100,10 +100,13 @@ jobs:
           # Vendor cfg80211.ko butuh simbol rfkill_*; modul rfkill dari
           # system_dlkm ditolak kernel kita, jadi jadikan builtin.
           grep -rn "CONFIG_RFKILL" common/arch/arm64/configs/ || true
-          sed -i 's/^CONFIG_RFKILL=m$/CONFIG_RFKILL=y/' common/arch/arm64/configs/gki_defconfig
           grep -rl "CONFIG_RFKILL=m" common/ | xargs -r sed -i 's/^CONFIG_RFKILL=m$/CONFIG_RFKILL=y/'
+          # GKI modules.bzl masih mewajibkan rfkill.ko; kalau builtin, file itu
+          # tidak ada dan modules_install gagal. Hapus dari daftar.
+          sed -i '/"net\/rfkill\/rfkill.ko",/d' common/modules.bzl
           echo "--- setelah patch ---"
           grep -rn "CONFIG_RFKILL" common/arch/arm64/configs/ || true
+          grep -n "rfkill" common/modules.bzl || echo "modules.bzl: rfkill tidak ada (ok)"
 
       - name: Build kernel
         env:
