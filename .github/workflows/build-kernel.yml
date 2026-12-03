@@ -96,35 +96,37 @@ jobs:
 
       - name: Patch kernel config
         run: |
+          cd "$GITHUB_WORKSPACE/kernel/common"
+          # GKI memverifikasi gki_defconfig == hasil `make savedefconfig`.
+          # Jadi jangan edit manual: buat .config, ubah lewat scripts/config,
+          # lalu tulis ulang defconfig minimal.
+          #
+          # - RFKILL=y: cfg80211 vendor butuh simbol rfkill_*.
+          # - MODULE_SIG_PROTECT off: kernel ini tidak punya key Google,
+          #   jadi modul system_dlkm (libarc4) ditolak saat export simbol.
+          # - KASAN/KFENCE/init_on_alloc/SCHEDSTATS off: tuning performa.
+          # - BBR + fq: default TCP/qdisc.
+          make ARCH=arm64 gki_defconfig
+          ./scripts/config --file .config \
+            --enable RFKILL \
+            --disable MODULE_SIG_PROTECT \
+            --disable KASAN \
+            --disable KASAN_HW_TAGS \
+            --disable KFENCE \
+            --disable INIT_ON_ALLOC_DEFAULT_ON \
+            --disable SCHEDSTATS \
+            --disable SCHED_DEBUG \
+            --set-str DEFAULT_TCP_CONG bbr \
+            --enable NET_SCH_DEFAULT \
+            --set-str DEFAULT_NET_SCH fq
+          make ARCH=arm64 savedefconfig
+          cp defconfig arch/arm64/configs/gki_defconfig
           cd "$GITHUB_WORKSPACE/kernel"
-          # Vendor cfg80211.ko butuh simbol rfkill_*; modul rfkill dari
-          # system_dlkm ditolak kernel kita, jadi jadikan builtin.
-          grep -rn "CONFIG_RFKILL" common/arch/arm64/configs/ || true
-          grep -rl "CONFIG_RFKILL=m" common/ | xargs -r sed -i 's/^CONFIG_RFKILL=m$/CONFIG_RFKILL=y/'
           # GKI modules.bzl masih mewajibkan rfkill.ko; kalau builtin, file itu
           # tidak ada dan modules_install gagal. Hapus dari daftar.
           sed -i '/"net\/rfkill\/rfkill.ko",/d' common/modules.bzl
-          # Kernel build kita tidak punya private key Google, jadi modul GKI
-          # dari system_dlkm (libarc4, rfkill) dianggap "vendor" dan ditolak
-          # saat mengekspor protected symbol (EACCES). Matikan proteksi itu:
-          # semua modul stock boleh load seperti di kernel stock.
-          grep -rl "^CONFIG_MODULE_SIG_PROTECT=y" common/ | xargs -r sed -i 's/^CONFIG_MODULE_SIG_PROTECT=y$/# CONFIG_MODULE_SIG_PROTECT is not set/'
-          # Tuning performa: matikan instrumentasi/debug yang membebani runtime
-          # (bukan syarat boot; KASAN/KFENCE/init_on_alloc hanya untuk debugging
-          # dan hardening). Vendor module tidak bergantung pada ini.
-          sed -i 's/^CONFIG_KASAN=y$/# CONFIG_KASAN is not set/' common/arch/arm64/configs/gki_defconfig
-          sed -i 's/^CONFIG_KASAN_HW_TAGS=y$/# CONFIG_KASAN_HW_TAGS is not set/' common/arch/arm64/configs/gki_defconfig
-          sed -i 's/^CONFIG_KFENCE=y$/# CONFIG_KFENCE is not set/' common/arch/arm64/configs/gki_defconfig
-          sed -i 's/^CONFIG_INIT_ON_ALLOC_DEFAULT_ON=y$/# CONFIG_INIT_ON_ALLOC_DEFAULT_ON is not set/' common/arch/arm64/configs/gki_defconfig
-          sed -i 's/^CONFIG_SCHEDSTATS=y$/# CONFIG_SCHEDSTATS is not set/' common/arch/arm64/configs/gki_defconfig
-          cat >> common/arch/arm64/configs/gki_defconfig <<'EOF'
-          CONFIG_DEFAULT_TCP_CONG="bbr"
-          CONFIG_NET_SCH_DEFAULT=y
-          CONFIG_DEFAULT_NET_SCH="fq"
-          # CONFIG_SCHED_DEBUG is not set
-          EOF
           echo "--- setelah patch ---"
-          grep -rn "CONFIG_RFKILL\|CONFIG_MODULE_SIG_PROTECT\|CONFIG_KASAN\|CONFIG_KFENCE\|CONFIG_INIT_ON_ALLOC\|CONFIG_SCHEDSTATS\|CONFIG_DEFAULT_TCP_CONG\|CONFIG_NET_SCH_DEFAULT\|CONFIG_DEFAULT_NET_SCH\|CONFIG_SCHED_DEBUG" common/arch/arm64/configs/ || true
+          grep -E "CONFIG_(RFKILL|MODULE_SIG_PROTECT|KASAN|KFENCE|INIT_ON_ALLOC|SCHEDSTATS|SCHED_DEBUG|DEFAULT_TCP_CONG|NET_SCH_DEFAULT|DEFAULT_NET_SCH)" common/arch/arm64/configs/gki_defconfig || true
           grep -n "rfkill" common/modules.bzl || echo "modules.bzl: rfkill tidak ada (ok)"
 
       - name: Build kernel
