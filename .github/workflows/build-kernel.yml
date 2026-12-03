@@ -17,7 +17,7 @@ on:
         default: "3"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -172,3 +172,46 @@ jobs:
             dist/SHA256SUMS.txt
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          VER="$(grep -ao 'Linux version [ -~]*' dist/Image | head -1 | cut -d' ' -f3)"
+          TAG="kernel-${GITHUB_RUN_NUMBER}"
+          NOTES="$(mktemp)"
+          cat > "$NOTES" <<EOF
+          Kernel GKI custom untuk Redmi 13 (moon).
+
+          - Versi: \`${VER}\`
+          - Commit: \`${GITHUB_SHA}\`
+          - LTO: \`${{ inputs.lto }}\`, jobs: \`${{ inputs.jobs }}\`
+          - KMI: \`6.6-android15-8\` (modul vendor stock kompatibel)
+          - \`CONFIG_RFKILL=y\` (WiFi fix)
+
+          ## Flash
+          \`\`\`
+          adb reboot bootloader
+          fastboot flash boot boot.img
+          fastboot reboot
+          \`\`\`
+
+          Rollback: \`fastboot flash boot <stock boot.img>\`.
+
+          Cek integritas: \`sha256sum -c SHA256SUMS.txt\` (Linux)
+          atau bandingkan dengan \`SHA256SUMS.txt\`.
+
+          SHA256 boot.img: \`$(sha256sum dist/boot.img | cut -d' ' -f1)\`
+          EOF
+          # Rerun pada run number yang sama: update asset, jangan gagal.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Moon kernel #${GITHUB_RUN_NUMBER} (${VER})" --notes-file "$NOTES"
+            gh release upload "$TAG" dist/boot.img dist/Image dist/Image.gz dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" \
+              dist/boot.img dist/Image dist/Image.gz dist/SHA256SUMS.txt \
+              --title "Moon kernel #${GITHUB_RUN_NUMBER} (${VER})" \
+              --notes-file "$NOTES"
+          fi
+          gh release view "$TAG" --json url -q .url
