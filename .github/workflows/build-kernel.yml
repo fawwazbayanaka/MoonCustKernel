@@ -103,19 +103,17 @@ jobs:
           # kasan_flag_enabled tidak diekspor. Modul vendor (cfg80211/mali)
           # langsung gagal load. Kleaf tetap memvalidasi defconfig ini.
           #
-          # - RFKILL=y: cfg80211 vendor butuh simbol rfkill_*.
+          # - RFKILL tetap =m seperti stock. Dengan MODULE_SIG_PROTECT off,
+          #   rfkill.ko stock bisa load, dan modules.dep/modprobe untuk
+          #   cfg80211/mac80211 tetap normal (tidak ada module builtin ganda).
           # - MODULE_SIG_PROTECT off: kernel ini tidak punya key Google,
-          #   jadi modul system_dlkm (libarc4) ditolak saat export simbol.
+          #   jadi modul system_dlkm (libarc4/rfkill) ditolak saat export
+          #   simbol kalau proteksi GKI stock dipertahankan.
           # - init_on_alloc off: tuning performa (TIDAK mengubah KMI).
           # - KASAN/KFENCE/SCHEDSTATS/SCHED_DEBUG tetap aktif: modul vendor
           #   moon mereferensikan simbolnya (kasan_flag_enabled,
           #   sched_feat_keys, __traceiter_sched_stat_*).
           # - BBR + fq: default TCP/qdisc.
-          if grep -q '^CONFIG_RFKILL=' "$DEFCONFIG"; then
-            sed -i 's/^CONFIG_RFKILL=.*/CONFIG_RFKILL=y/' "$DEFCONFIG"
-          else
-            echo 'CONFIG_RFKILL=y' >> "$DEFCONFIG"
-          fi
           # MODULE_SIG_PROTECT default-nya n. Hapus baris y; jangan tulis
           # "# ... is not set" karena savedefconfig membuang nilai default.
           sed -i '/^CONFIG_MODULE_SIG_PROTECT=y$/d' "$DEFCONFIG"
@@ -126,12 +124,9 @@ jobs:
           sed -i '/^CONFIG_NET_SCH_INGRESS=y$/a CONFIG_NET_SCH_DEFAULT=y' "$DEFCONFIG"
           sed -i '/^CONFIG_NET_SCH_DEFAULT=y$/a CONFIG_DEFAULT_FQ=y' "$DEFCONFIG"
           cd "$GITHUB_WORKSPACE/kernel"
-          # GKI modules.bzl masih mewajibkan rfkill.ko; kalau builtin, file itu
-          # tidak ada dan modules_install gagal. Hapus dari daftar.
-          sed -i '/"net\/rfkill\/rfkill.ko",/d' common/modules.bzl
           echo "--- setelah patch ---"
           grep -E "CONFIG_(RFKILL|MODULE_SIG_PROTECT|KASAN|KFENCE|INIT_ON_ALLOC|SCHEDSTATS|SCHED_DEBUG|DEFAULT_BBR|DEFAULT_FQ|NET_SCH_DEFAULT)" common/arch/arm64/configs/gki_defconfig || true
-          grep -n "rfkill" common/modules.bzl || echo "modules.bzl: rfkill tidak ada (ok)"
+          grep -n "rfkill.ko\|libarc4.ko" common/modules.bzl || true
 
       - name: Build kernel
         env:
@@ -218,7 +213,7 @@ jobs:
           - Commit: \`${GITHUB_SHA}\`
           - LTO: \`${{ inputs.lto }}\`, jobs: \`${{ inputs.jobs }}\`
           - KMI: \`6.6-android15-8\` (modul vendor stock kompatibel)
-          - \`CONFIG_RFKILL=y\` + \`MODULE_SIG_PROTECT\` off (WiFi fix)
+          - \`CONFIG_RFKILL=m\` (stock) + \`MODULE_SIG_PROTECT\` off (WiFi fix)
           - Tuning: \`init_on_alloc\` off, TCP BBR, qdisc \`fq\`
           - KASAN/KFENCE/SCHEDSTATS tetap aktif agar modul vendor
             (cfg80211, mali, scheduler) bisa load
