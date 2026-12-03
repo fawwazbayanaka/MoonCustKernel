@@ -104,18 +104,17 @@ jobs:
           # - RFKILL=y: cfg80211 vendor butuh simbol rfkill_*.
           # - MODULE_SIG_PROTECT off: kernel ini tidak punya key Google,
           #   jadi modul system_dlkm (libarc4) ditolak saat export simbol.
-          # - KASAN/KFENCE/init_on_alloc/SCHEDSTATS off: tuning performa.
+          # - init_on_alloc off: tuning performa (TIDAK mengubah KMI).
+          # - KASAN/KFENCE/SCHEDSTATS/SCHED_DEBUG WAJIB tetap aktif:
+          #   modul vendor moon mereferensikan simbolnya (kasan_flag_enabled,
+          #   sched_feat_keys, __traceiter_sched_stat_*). Kalau dimatikan,
+          #   cfg80211/mali/scheduler.ko gagal load (Unknown symbol).
           # - BBR + fq: default TCP/qdisc.
           make ARCH=arm64 gki_defconfig
           ./scripts/config --file .config \
             --enable RFKILL \
             --disable MODULE_SIG_PROTECT \
-            --disable KASAN \
-            --disable KASAN_HW_TAGS \
-            --disable KFENCE \
             --disable INIT_ON_ALLOC_DEFAULT_ON \
-            --disable SCHEDSTATS \
-            --disable SCHED_DEBUG \
             --disable DEFAULT_CUBIC \
             --enable DEFAULT_BBR \
             --disable DEFAULT_PFIFO_FAST \
@@ -221,7 +220,10 @@ jobs:
           - Commit: \`${GITHUB_SHA}\`
           - LTO: \`${{ inputs.lto }}\`, jobs: \`${{ inputs.jobs }}\`
           - KMI: \`6.6-android15-8\` (modul vendor stock kompatibel)
-          - \`CONFIG_RFKILL=y\` (WiFi fix)
+          - \`CONFIG_RFKILL=y\` + \`MODULE_SIG_PROTECT\` off (WiFi fix)
+          - Tuning: \`init_on_alloc\` off, TCP BBR, qdisc \`fq\`
+          - KASAN/KFENCE/SCHEDSTATS tetap aktif agar modul vendor
+            (cfg80211, mali, scheduler) bisa load
 
           ## Flash
           \`\`\`
