@@ -119,15 +119,12 @@ jobs:
           # MODULE_SIG_PROTECT default-nya n. Hapus baris y; jangan tulis
           # "# ... is not set" karena savedefconfig membuang nilai default.
           sed -i '/^CONFIG_MODULE_SIG_PROTECT=y$/d' "$DEFCONFIG"
-          if grep -q '^CONFIG_INIT_ON_ALLOC_DEFAULT_ON=' "$DEFCONFIG"; then
-            sed -i 's/^CONFIG_INIT_ON_ALLOC_DEFAULT_ON=.*/# CONFIG_INIT_ON_ALLOC_DEFAULT_ON is not set/' "$DEFCONFIG"
-          else
-            echo '# CONFIG_INIT_ON_ALLOC_DEFAULT_ON is not set' >> "$DEFCONFIG"
-          fi
-          sed -i '/^CONFIG_DEFAULT_CUBIC=y$/d;/^CONFIG_DEFAULT_PFIFO_FAST=y$/d' "$DEFCONFIG"
-          for line in 'CONFIG_DEFAULT_BBR=y' 'CONFIG_NET_SCH_DEFAULT=y' 'CONFIG_DEFAULT_FQ=y'; do
-            grep -qxF "$line" "$DEFCONFIG" || echo "$line" >> "$DEFCONFIG"
-          done
+          # INIT_ON_ALLOC default-nya n, jadi cukup hapus baris y.
+          sed -i '/^CONFIG_INIT_ON_ALLOC_DEFAULT_ON=/d' "$DEFCONFIG"
+          # Sisipkan di posisi yang sama dengan output savedefconfig.
+          sed -i '/^CONFIG_TCP_CONG_BBR=y$/a CONFIG_DEFAULT_BBR=y' "$DEFCONFIG"
+          sed -i '/^CONFIG_NET_SCH_INGRESS=y$/a CONFIG_NET_SCH_DEFAULT=y' "$DEFCONFIG"
+          sed -i '/^CONFIG_NET_SCH_DEFAULT=y$/a CONFIG_DEFAULT_FQ=y' "$DEFCONFIG"
           cd "$GITHUB_WORKSPACE/kernel"
           # GKI modules.bzl masih mewajibkan rfkill.ko; kalau builtin, file itu
           # tidak ada dan modules_install gagal. Hapus dari daftar.
