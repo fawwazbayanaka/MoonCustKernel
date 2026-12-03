@@ -109,8 +109,22 @@ jobs:
           # saat mengekspor protected symbol (EACCES). Matikan proteksi itu:
           # semua modul stock boleh load seperti di kernel stock.
           grep -rl "^CONFIG_MODULE_SIG_PROTECT=y" common/ | xargs -r sed -i 's/^CONFIG_MODULE_SIG_PROTECT=y$/# CONFIG_MODULE_SIG_PROTECT is not set/'
+          # Tuning performa: matikan instrumentasi/debug yang membebani runtime
+          # (bukan syarat boot; KASAN/KFENCE/init_on_alloc hanya untuk debugging
+          # dan hardening). Vendor module tidak bergantung pada ini.
+          sed -i 's/^CONFIG_KASAN=y$/# CONFIG_KASAN is not set/' common/arch/arm64/configs/gki_defconfig
+          sed -i 's/^CONFIG_KASAN_HW_TAGS=y$/# CONFIG_KASAN_HW_TAGS is not set/' common/arch/arm64/configs/gki_defconfig
+          sed -i 's/^CONFIG_KFENCE=y$/# CONFIG_KFENCE is not set/' common/arch/arm64/configs/gki_defconfig
+          sed -i 's/^CONFIG_INIT_ON_ALLOC_DEFAULT_ON=y$/# CONFIG_INIT_ON_ALLOC_DEFAULT_ON is not set/' common/arch/arm64/configs/gki_defconfig
+          sed -i 's/^CONFIG_SCHEDSTATS=y$/# CONFIG_SCHEDSTATS is not set/' common/arch/arm64/configs/gki_defconfig
+          cat >> common/arch/arm64/configs/gki_defconfig <<'EOF'
+          CONFIG_DEFAULT_TCP_CONG="bbr"
+          CONFIG_NET_SCH_DEFAULT=y
+          CONFIG_DEFAULT_NET_SCH="fq"
+          # CONFIG_SCHED_DEBUG is not set
+          EOF
           echo "--- setelah patch ---"
-          grep -rn "CONFIG_RFKILL\|CONFIG_MODULE_SIG_PROTECT" common/arch/arm64/configs/ || true
+          grep -rn "CONFIG_RFKILL\|CONFIG_MODULE_SIG_PROTECT\|CONFIG_KASAN\|CONFIG_KFENCE\|CONFIG_INIT_ON_ALLOC\|CONFIG_SCHEDSTATS\|CONFIG_DEFAULT_TCP_CONG\|CONFIG_NET_SCH_DEFAULT\|CONFIG_DEFAULT_NET_SCH\|CONFIG_SCHED_DEBUG" common/arch/arm64/configs/ || true
           grep -n "rfkill" common/modules.bzl || echo "modules.bzl: rfkill tidak ada (ok)"
 
       - name: Build kernel
@@ -154,10 +168,13 @@ jobs:
               j = data.find(b"IKCFG_ED", i)
               cfg = gzip.decompress(data[i + 8:j]).decode(errors="replace")
               for line in cfg.splitlines():
-                  if line.startswith("CONFIG_") and (
-                      "RFKILL" in line or "MODULE_SIG_PROTECT" in line
-                  ):
-                      print("config:", line)
+                  if line.startswith("CONFIG_") or line.startswith("# CONFIG_"):
+                      if any(k in line for k in (
+                          "RFKILL", "MODULE_SIG_PROTECT", "KASAN", "KFENCE",
+                          "INIT_ON_ALLOC", "SCHEDSTATS", "SCHED_DEBUG",
+                          "DEFAULT_TCP_CONG", "NET_SCH_DEFAULT", "DEFAULT_NET_SCH",
+                      )):
+                          print("config:", line)
           else:
               print("config: IKCONFIG tidak tersedia")
           EOF
