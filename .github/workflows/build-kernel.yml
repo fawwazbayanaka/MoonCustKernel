@@ -116,17 +116,24 @@ jobs:
             --disable INIT_ON_ALLOC_DEFAULT_ON \
             --disable SCHEDSTATS \
             --disable SCHED_DEBUG \
-            --set-str DEFAULT_TCP_CONG bbr \
+            --disable DEFAULT_CUBIC \
+            --enable DEFAULT_BBR \
+            --disable DEFAULT_PFIFO_FAST \
             --enable NET_SCH_DEFAULT \
-            --set-str DEFAULT_NET_SCH fq
+            --enable DEFAULT_FQ
           make ARCH=arm64 savedefconfig
-          cp defconfig arch/arm64/configs/gki_defconfig
+          # `make` di source tree meninggalkan .config/include/config; Kleaf
+          # menolak build kalau tree tidak bersih. Simpan hasil defconfig,
+          # bersihkan, lalu taruh kembali.
+          cp defconfig /tmp/gki_defconfig.new
+          make ARCH=arm64 mrproper
+          cp /tmp/gki_defconfig.new arch/arm64/configs/gki_defconfig
           cd "$GITHUB_WORKSPACE/kernel"
           # GKI modules.bzl masih mewajibkan rfkill.ko; kalau builtin, file itu
           # tidak ada dan modules_install gagal. Hapus dari daftar.
           sed -i '/"net\/rfkill\/rfkill.ko",/d' common/modules.bzl
           echo "--- setelah patch ---"
-          grep -E "CONFIG_(RFKILL|MODULE_SIG_PROTECT|KASAN|KFENCE|INIT_ON_ALLOC|SCHEDSTATS|SCHED_DEBUG|DEFAULT_TCP_CONG|NET_SCH_DEFAULT|DEFAULT_NET_SCH)" common/arch/arm64/configs/gki_defconfig || true
+          grep -E "CONFIG_(RFKILL|MODULE_SIG_PROTECT|KASAN|KFENCE|INIT_ON_ALLOC|SCHEDSTATS|SCHED_DEBUG|DEFAULT_BBR|DEFAULT_FQ|NET_SCH_DEFAULT)" common/arch/arm64/configs/gki_defconfig || true
           grep -n "rfkill" common/modules.bzl || echo "modules.bzl: rfkill tidak ada (ok)"
 
       - name: Build kernel
@@ -174,7 +181,7 @@ jobs:
                       if any(k in line for k in (
                           "RFKILL", "MODULE_SIG_PROTECT", "KASAN", "KFENCE",
                           "INIT_ON_ALLOC", "SCHEDSTATS", "SCHED_DEBUG",
-                          "DEFAULT_TCP_CONG", "NET_SCH_DEFAULT", "DEFAULT_NET_SCH",
+                          "DEFAULT_BBR", "DEFAULT_FQ", "NET_SCH_DEFAULT",
                       )):
                           print("config:", line)
           else:
