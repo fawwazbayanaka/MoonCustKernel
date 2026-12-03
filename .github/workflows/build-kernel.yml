@@ -94,7 +94,7 @@ jobs:
           repo sync -c -j"$(nproc)" --no-tags --no-clone-bundle
           df -h / | tail -1
 
-      - name: Patch kernel config (rfkill builtin)
+      - name: Patch kernel config
         run: |
           cd "$GITHUB_WORKSPACE/kernel"
           # Vendor cfg80211.ko butuh simbol rfkill_*; modul rfkill dari
@@ -104,8 +104,13 @@ jobs:
           # GKI modules.bzl masih mewajibkan rfkill.ko; kalau builtin, file itu
           # tidak ada dan modules_install gagal. Hapus dari daftar.
           sed -i '/"net\/rfkill\/rfkill.ko",/d' common/modules.bzl
+          # Kernel build kita tidak punya private key Google, jadi modul GKI
+          # dari system_dlkm (libarc4, rfkill) dianggap "vendor" dan ditolak
+          # saat mengekspor protected symbol (EACCES). Matikan proteksi itu:
+          # semua modul stock boleh load seperti di kernel stock.
+          grep -rl "^CONFIG_MODULE_SIG_PROTECT=y" common/ | xargs -r sed -i 's/^CONFIG_MODULE_SIG_PROTECT=y$/# CONFIG_MODULE_SIG_PROTECT is not set/'
           echo "--- setelah patch ---"
-          grep -rn "CONFIG_RFKILL" common/arch/arm64/configs/ || true
+          grep -rn "CONFIG_RFKILL\|CONFIG_MODULE_SIG_PROTECT" common/arch/arm64/configs/ || true
           grep -n "rfkill" common/modules.bzl || echo "modules.bzl: rfkill tidak ada (ok)"
 
       - name: Build kernel
@@ -149,7 +154,9 @@ jobs:
               j = data.find(b"IKCFG_ED", i)
               cfg = gzip.decompress(data[i + 8:j]).decode(errors="replace")
               for line in cfg.splitlines():
-                  if "RFKILL" in line and line.startswith("CONFIG_"):
+                  if line.startswith("CONFIG_") and (
+                      "RFKILL" in line or "MODULE_SIG_PROTECT" in line
+                  ):
                       print("config:", line)
           else:
               print("config: IKCONFIG tidak tersedia")
