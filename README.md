@@ -1,6 +1,6 @@
 # CustomKernel — Redmi 13 (moon)
 
-Build kernel lewat GitHub Actions (repo private `fawwazbayanaka/MoonCustKernel`).
+Build kernel lewat GitHub Actions (repo public `fawwazbayanaka/MoonCustKernel`).
 
 ## Fakta device (dari stock `boot.img`)
 - Kernel: `Linux 6.6.118-android15-8-ge56cf6b09cca-ab15511674-4k`
@@ -18,13 +18,14 @@ Build kernel lewat GitHub Actions (repo private `fawwazbayanaka/MoonCustKernel`)
 ## Alur build (`.github/workflows/build-kernel.yml`)
 1. runner `ubuntu-22.04`, disk dibersihkan dulu (`free-disk-space`)
 2. `repo init/sync` manifest kernel `common-android15-6.6`
-3. `tools/bazel run //common:kernel_aarch64_dist -- --destdir=dist`
-4. `scripts/repack_boot.py` → ganti kernel di header stock (`stock/boot_header.bin`, 4 KB
-   halaman pertama boot.img) lalu pad ke 64 MiB → `dist/boot.img`
-5. upload artifact: `Image`, `Image.gz`, `Image.lz4`, `boot.img`, `System.map`, `SHA256SUMS.txt`
+3. `tools/bazel build //common:kernel_aarch64 --lto=none --jobs=3`
+4. ambil `Image` dari `bazel-bin`, `scripts/repack_boot.py` → ganti kernel di header
+   stock (`stock/boot_header.bin`, 4 KB halaman pertama boot.img) lalu pad ke 64 MiB
+   → `dist/boot.img`
+5. upload artifact: `Image`, `Image.gz`, `boot.img`, `SHA256SUMS.txt`
 
 Trigger: tab **Actions → Build kernel (moon / GKI 6.6) → Run workflow**
-(input `config` mis. `fast`, `lto` default `thin`).
+(input `config` mis. `fast`, `lto` default `none`, `jobs` default `3`).
 
 Setiap build yang **sukses** otomatis dibuat GitHub Release:
 tag `kernel-<run_number>`, asset `boot.img`, `Image`, `Image.gz`, `SHA256SUMS.txt`.
@@ -47,7 +48,7 @@ Rilis: https://github.com/fawwazbayanaka/MoonCustKernel/releases
 Catatan: suffix `maybe-dirty` muncul karena pohon source hasil `repo sync` tidak bersih
 saat build; tidak mempengaruhi fungsi.
 
-## Hasil build kedua (run #8, sukses) — fix WiFi
+## Hasil build kedua (run #8, sukses) — rfkill builtin
 - Kernel: `6.6.144-android15-8-maybe-dirty-4k`
 - `Image` 37.067.264 B / `Image.gz` 14.753.860 B / `boot.img` 67.108.864 B
 - SHA256 `boot.img`: `c925694d7145370e68ed3fb802f03b486d2237a5a0a5255d337dbfa6077503ac`
@@ -61,6 +62,29 @@ Perubahan dari run #5:
   gagal di `modules_install` karena file `.ko` itu tidak lagi diproduksi.
 - Build target `//common:kernel_aarch64` langsung (bukan `_dist`) supaya tidak
   terikat daftar modul paket GKI.
+
+Catatan: WiFi tetap belum jalan di #8 karena `libarc4.ko` dari `system_dlkm`
+ditolak `CONFIG_MODULE_SIG_PROTECT` (`exports protected symbol arc4_crypt`).
+
+## Hasil build #14 (sukses) — WiFi fix + tuning aman
+- Release: https://github.com/fawwazbayanaka/MoonCustKernel/releases/tag/kernel-14
+- Kernel: `6.6.144-android15-8-maybe-dirty-4k`
+- `Image` 36.481.536 B / `Image.gz` 14.682.511 B / `boot.img` 67.108.864 B
+- SHA256 `boot.img`: `05c92b7b2a28ff2618fb3aacfe80f065d03d2176b96b007cbfb19b117fe651c1`
+- Cek lokal: `python scripts/check_boot.py out/moon-kernel-14/boot.img stock/boot_header.bin` → OK
+
+Perubahan:
+- `MODULE_SIG_PROTECT` off → `libarc4.ko` dari `system_dlkm` bisa load, jadi
+  rantai `cfg80211` → `mac80211` → `wlan_drv_gen4m` tidak diblokir.
+- `CONFIG_RFKILL=y` + `rfkill.ko` dihapus dari `modules.bzl`.
+- `CONFIG_INIT_ON_ALLOC_DEFAULT_ON` off (default `n`), TCP default **BBR**,
+  qdisc default **fq**.
+- `KASAN`/`KASAN_HW_TAGS`/`KFENCE`/`SCHEDSTATS`/`SCHED_DEBUG` **tetap aktif**.
+  Modul vendor moon memakai `kasan_flag_enabled`, `sched_feat_keys`, dan
+  `__traceiter_sched_stat_*`; mematikannya membuat `cfg80211`, `mali`, dan
+  `scheduler.ko` gagal load.
+- Jangan generate `gki_defconfig` dengan `make` di runner: toolchain host tidak
+  mendukung ARMv8.5 MTE sehingga `KASAN_HW_TAGS` hilang dan KMI rusak.
 
 ## Flash & rollback
 ```powershell
