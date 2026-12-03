@@ -109,7 +109,10 @@ jobs:
           # - MODULE_SIG_PROTECT off: kernel ini tidak punya key Google,
           #   jadi modul system_dlkm (libarc4/rfkill) ditolak saat export
           #   simbol kalau proteksi GKI stock dipertahankan.
-          # - init_on_alloc off: tuning performa (TIDAK mengubah KMI).
+          # - init_on_alloc dibiarkan stock (y): setelah init_on_alloc
+          #   dimatikan, ada laporan HP restart saat dicharge. Zeroing saat
+          #   alokasi dikembalikan dulu supaya perilaku memori sama dengan
+          #   stock; tuning BBR/fq tetap.
           # - KASAN/KFENCE/SCHEDSTATS/SCHED_DEBUG tetap aktif: modul vendor
           #   moon mereferensikan simbolnya (kasan_flag_enabled,
           #   sched_feat_keys, __traceiter_sched_stat_*).
@@ -117,8 +120,6 @@ jobs:
           # MODULE_SIG_PROTECT default-nya n. Hapus baris y; jangan tulis
           # "# ... is not set" karena savedefconfig membuang nilai default.
           sed -i '/^CONFIG_MODULE_SIG_PROTECT=y$/d' "$DEFCONFIG"
-          # INIT_ON_ALLOC default-nya n, jadi cukup hapus baris y.
-          sed -i '/^CONFIG_INIT_ON_ALLOC_DEFAULT_ON=/d' "$DEFCONFIG"
           # Sisipkan di posisi yang sama dengan output savedefconfig.
           sed -i '/^CONFIG_TCP_CONG_BBR=y$/a CONFIG_DEFAULT_BBR=y' "$DEFCONFIG"
           sed -i '/^CONFIG_NET_SCH_INGRESS=y$/a CONFIG_NET_SCH_DEFAULT=y' "$DEFCONFIG"
@@ -214,7 +215,7 @@ jobs:
           - LTO: \`${{ inputs.lto }}\`, jobs: \`${{ inputs.jobs }}\`
           - KMI: \`6.6-android15-8\` (modul vendor stock kompatibel)
           - \`CONFIG_RFKILL=m\` (stock) + \`MODULE_SIG_PROTECT\` off (WiFi fix)
-          - Tuning: \`init_on_alloc\` off, TCP BBR, qdisc \`fq\`
+          - Tuning: TCP BBR + qdisc \`fq\`; \`init_on_alloc\` tetap stock (y)
           - KASAN/KFENCE/SCHEDSTATS tetap aktif agar modul vendor
             (cfg80211, mali, scheduler) bisa load
 
