@@ -26,6 +26,10 @@ Build kernel lewat GitHub Actions (repo private `fawwazbayanaka/MoonCustKernel`)
 Trigger: tab **Actions → Build kernel (moon / GKI 6.6) → Run workflow**
 (input `config` mis. `fast`, `lto` default `thin`).
 
+Setiap build yang **sukses** otomatis dibuat GitHub Release:
+tag `kernel-<run_number>`, asset `boot.img`, `Image`, `Image.gz`, `SHA256SUMS.txt`.
+Rilis: https://github.com/fawwazbayanaka/MoonCustKernel/releases
+
 ## Catatan
 - `stock/boot_header.bin` = 4096 byte pertama `boot.img` stock, dipakai supaya
   `os_version`, `cmdline`, `header_version`, page size identik dengan stock.
